@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { ConfirmModal } from "./components/ConfirmModal";
+import { Toast } from "./components/Toast";
 import "./styles.css";
 
 const STORAGE_KEY = "one-counter:counters";
@@ -133,19 +135,25 @@ function App() {
 }
 
 function CounterList({ counters, onAdd, onDelete, onOpen }) {
-  function confirmDelete(counter) {
-    const shouldDelete = window.confirm(`Delete "${counter.name}"?`);
+  const [pendingDelete, setPendingDelete] = useState(null);
 
-    if (shouldDelete) {
-      onDelete(counter.id);
+  function confirmDelete(counter) {
+    setPendingDelete(counter);
+  }
+
+  function handleDeleteConfirm() {
+    if (pendingDelete) {
+      onDelete(pendingDelete.id);
     }
+
+    setPendingDelete(null);
   }
 
   return (
     <section className="screen">
       <header className="top-bar">
         <div>
-          <h1>Counters</h1>
+          <h1>One Counter</h1>
           <p className="eyebrow">By ZarrTech</p>
         </div>
       </header>
@@ -183,6 +191,17 @@ function CounterList({ counters, onAdd, onDelete, onOpen }) {
       <button className="fab" aria-label="Add timer" onClick={onAdd}>
         +
       </button>
+
+      {pendingDelete && (
+        <ConfirmModal
+          title="Delete counter?"
+          message={`"${pendingDelete.name}" will be removed from your list.`}
+          confirmLabel="Yes"
+          cancelLabel="No"
+          onConfirm={handleDeleteConfirm}
+          onCancel={() => setPendingDelete(null)}
+        />
+      )}
     </section>
   );
 }
@@ -190,45 +209,89 @@ function CounterList({ counters, onAdd, onDelete, onOpen }) {
 function CounterDetail({ counter, onBack, onChange }) {
   const [isEditing, setIsEditing] = useState(false);
   const [draftName, setDraftName] = useState(counter.name);
+  const [draftValue, setDraftValue] = useState(String(counter.value));
+  const [toastMessage, setToastMessage] = useState("");
 
   useEffect(() => {
     setDraftName(counter.name);
   }, [counter.name]);
 
-  function saveName() {
+  useEffect(() => {
+    setDraftValue(String(counter.value));
+  }, [counter.value]);
+
+  useEffect(() => {
+    if (!toastMessage) return undefined;
+
+    const timeout = window.setTimeout(() => setToastMessage(""), 2600);
+    return () => window.clearTimeout(timeout);
+  }, [toastMessage]);
+
+  function enterEditMode() {
+    setDraftName(counter.name);
+    setDraftValue(String(counter.value));
+    setIsEditing(true);
+  }
+
+  function saveChanges() {
+    const trimmedValue = draftValue.trim();
+    const nextValue = Number(trimmedValue);
+
+    if (trimmedValue === "" || !Number.isFinite(nextValue)) {
+      setToastMessage("Counter value must be a number.");
+      return;
+    }
+
     const nextName = draftName.trim() || "Untitled counter";
-    onChange(() => ({ name: nextName }));
+    onChange(() => ({ name: nextName, value: nextValue }));
     setIsEditing(false);
   }
 
   return (
     <section className="screen detail-screen">
+      <Toast message={toastMessage} />
+
       <header className="top-bar detail-bar">
         <button className="icon-button quiet" aria-label="Back to timers" onClick={onBack}>
           ‹
         </button>
-        <button className="text-button" onClick={() => setIsEditing((editing) => !editing)}>
-          Edit
+        <button className="text-button" onClick={isEditing ? () => setIsEditing(false) : enterEditMode}>
+          {isEditing ? "Cancel" : "Edit"}
         </button>
       </header>
 
       <div className="detail-content">
         {isEditing ? (
           <form
-            className="name-editor"
+            className="counter-editor"
             onSubmit={(event) => {
               event.preventDefault();
-              saveName();
+              saveChanges();
             }}
           >
-            <label htmlFor="counter-name">Name</label>
-            <input
-              id="counter-name"
-              autoFocus
-              value={draftName}
-              onChange={(event) => setDraftName(event.target.value)}
-              onBlur={saveName}
-            />
+            <div className="editor-field">
+              <label htmlFor="counter-name">Name</label>
+              <input
+                id="counter-name"
+                autoFocus
+                value={draftName}
+                onChange={(event) => setDraftName(event.target.value)}
+              />
+            </div>
+
+            <div className="editor-field">
+              <label htmlFor="counter-value">Current value</label>
+              <input
+                id="counter-value"
+                inputMode="decimal"
+                value={draftValue}
+                onChange={(event) => setDraftValue(event.target.value)}
+              />
+            </div>
+
+            <button className="filled-button confirm-edit-button" type="submit">
+              Confirm
+            </button>
           </form>
         ) : (
           <h1 className="detail-title">{counter.name}</h1>
